@@ -37,7 +37,7 @@ public class AuthController {
             String token=authHeader.substring(7);
             tokenBlackListService.blacklistToken(token);
         }
-        return new AuthResponse("Logged out successfully",null,null);
+        return new AuthResponse("Logged out successfully",null,null,null);
     }
     @GetMapping("/validate-token")
     public ResponseEntity<?> validateJwtToken(@RequestHeader("Authorization") String token){

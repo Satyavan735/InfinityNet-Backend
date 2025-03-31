@@ -9,7 +9,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import javax.naming.AuthenticationException;
 import java.util.Optional;
 
 @Service
@@ -32,14 +31,16 @@ public class UserService {
         user.setPassword(passwordEncoder.encode(request.getPassword()));
         user.setRole(role);
         userRepository.save(user);
-        return new AuthResponse("User registered successfully", null,null);
+        return new AuthResponse("User registered successfully", null,null,null);
     }
     public AuthResponse loginUser(AuthRequest request) {
         Optional<User> user=userRepository.findByEmail(request.getEmail());
         if(user.isPresent() && passwordEncoder.matches(request.getPassword(),user.get().getPassword())){
             String token=jwtUtil.generateToken(request.getEmail());
+            // Create UserDTO from user data
+            UserDTO user_data = new UserDTO(user.get().getId(), user.get().getEmail(), user.get().getRole(), user.get().getName());
             System.out.println("token"+token);
-            return new AuthResponse("Login successful",token,user.get().getRole());
+            return new AuthResponse("Login successful",token,user.get().getRole(),user_data);
         }
        // return new AuthResponse("Invalid credentials", null);
         throw new BadCredentialsException("Invalid credentials");

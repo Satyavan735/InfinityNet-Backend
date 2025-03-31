@@ -39,6 +39,7 @@ public class SecurityConfig {
         http.csrf(customizer->customizer.disable());
         http.authorizeHttpRequests(request->request
               .requestMatchers(HttpMethod.POST,"/auth/register","/auth/login","/auth/register-admin").permitAll()
+                .requestMatchers(HttpMethod.GET, "/profile_image/**").permitAll() // ✅ Allow GET requests to images
                 .anyRequest().authenticated());
 //        http.formLogin(Customizer.withDefaults()); //disabling this because for every request he try to give login form insted if that we maintain session id ne for each request
         http.httpBasic(Customizer.withDefaults());
