@@ -43,6 +43,7 @@ public class GlobalExceptionHandler {
         errorResponse.put("message",ex.getReason());
         return ResponseEntity.status(ex.getStatusCode()).body(errorResponse);
     }
+
     // Handle other unexpected exceptions (500)
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> handleGeneralException(Exception ex) {
