@@ -32,6 +32,8 @@ public class NetworkConnection {
     private String district;
     private String tal;
     private String floor;
+    private String saveAddress;
+
 
     //Plan details
     private String planName;

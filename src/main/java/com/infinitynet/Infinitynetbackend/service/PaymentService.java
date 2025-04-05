@@ -131,7 +131,7 @@ public class PaymentService {
         connection.setDistrict(addressDetails.get("district").toString());
         connection.setTal(addressDetails.get("tal").toString());
         connection.setFloor(addressDetails.get("floor").toString());
-
+        connection.setSaveAddress(addressDetails.get("saveAddress").toString());
         //Plan Details
         connection.setPlanName(planDetails.get("title").toString());
         connection.setPlanPrice(planDetails.get("price").toString());
