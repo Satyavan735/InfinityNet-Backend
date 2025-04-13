@@ -8,4 +8,5 @@ import java.util.Optional;
 public interface BillingDetailRepository extends MongoRepository<BillingDetail,String> {
     Optional<BillingDetail> findByInvoiceId(String invoiceId);
     Optional<BillingDetail> findByRazorpayOrderId(String razorpayOrderId);
+    Optional<BillingDetail> deleteByInvoiceId(String invoiceId);
 }
