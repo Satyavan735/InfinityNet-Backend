@@ -83,9 +83,10 @@ public class PaymentService {
                 Map<String,Object> personalDetails=(Map<String, Object>) request.getFormData().get("personalDetails");
                 Map<String,Object> addressDetails=(Map<String, Object>) request.getFormData().get("addressDetails");
                 Map<String,Object> planDetails=request.getPlanDetails();
+                String user_id=request.getUser_id();
 
                 //1. Save Network Connection
-                saveNetworkConnection(invoiceId,connectionId,personalDetails,addressDetails,planDetails);
+                saveNetworkConnection(invoiceId,connectionId,personalDetails,addressDetails,planDetails,user_id);
                 //2. Save Billing Details
                 saveBillingDetails(invoiceId,request,personalDetails,planDetails,addressDetails);
                 response.put("success",true);
@@ -108,12 +109,14 @@ public class PaymentService {
     private void saveNetworkConnection(String invoiceId, String connectionId,
                                     Map<String, Object> personalDetails,
                                     Map<String, Object> addressDetails,
-                                    Map<String, Object> planDetails) {
+                                    Map<String, Object> planDetails,String user_id) {
         NetworkConnection connection=new NetworkConnection();
+
+        connection.setUserId(user_id);
         connection.setInvoiceId(invoiceId);
         connection.setConnectionId(connectionId);
         connection.setConnectionDate(new Date());
-        connection.setStatus("active");
+        connection.setStatus("Pending");
 
         //Personal Details
         connection.setCustomerName(personalDetails.get("name").toString());
@@ -167,6 +170,7 @@ public class PaymentService {
                 addressDetails.get("zip")
                 );
         billingDetail.setBillingAddress(billingAddress);
+        billingDetail.setPaymentType("purchased");
         billingDetailRepository.save(billingDetail);
 
     }
@@ -195,5 +199,141 @@ public class PaymentService {
         response.put("billing", billing);
         response.put("connection", connection);
         return response;
+    }
+
+    //#############################
+    public Map<String,Object> createUpgradeOrder(CreateOrderRequest request, String existingConnectionId) throws RazorpayException {
+        JSONObject orderRequest = new JSONObject();
+        orderRequest.put("amount", request.getAmount()*100); // amount in paise
+        orderRequest.put("currency", request.getCurrency());
+        orderRequest.put("receipt", request.getReceipt());
+        orderRequest.put("payment_capture", 1);
+
+        // Add metadata to identify this as an upgrade
+        JSONObject notes = new JSONObject();
+        notes.put("type", "upgrade");
+        notes.put("existing_connection_id", existingConnectionId);
+        orderRequest.put("notes", notes);
+
+        Order order = razorpayClient.orders.create(orderRequest);
+
+        Map<String,Object> response = new HashMap<>();
+        response.put("id", order.get("id"));
+        response.put("amount", order.get("amount"));
+        response.put("currency", order.get("currency"));
+        response.put("status", order.get("status"));
+        return response;
+    }
+
+    public Map<String,Object> verifyUpgradePayment(PaymentVerificationRequest request) {
+        Map<String,Object> response = new HashMap<>();
+        try {
+            // Verify payment signature
+            JSONObject verificationData = new JSONObject();
+            verificationData.put("razorpay_payment_id", request.getRazorpay_payment_id());
+            verificationData.put("razorpay_order_id", request.getRazorpay_order_id());
+            verificationData.put("razorpay_signature", request.getRazorpay_signature());
+
+            boolean isValid = Utils.verifyPaymentSignature(verificationData, this.razorpayKeySecret);
+
+            if(isValid) {
+                // Get the existing connection details from notes
+//                JSONObject orderNotes = request.getNotes();
+//                String existingConnectionId = orderNotes.getString("existing_connection_id");
+                // Get the existing connection ID - now from the request object directly
+                String existingConnectionId = request.getExisting_connection_id();
+                // Get the existing connection
+                NetworkConnection existingConnection = networkConnectionRepository
+                        .findByConnectionId(existingConnectionId)
+                        .orElseThrow(() -> new RuntimeException("Existing connection not found"));
+
+                // Generate new invoice ID
+                String newInvoiceId = "INV" + UUID.randomUUID().toString().substring(0,8);
+
+                // 1. Update Network Connection
+                updateNetworkConnectionForUpgrade(
+                        existingConnection,
+                        newInvoiceId,
+                        request.getPlanDetails()
+                );
+
+                // 2. Save Billing Details for upgrade
+                saveUpgradeBillingDetails(
+                        newInvoiceId,
+                        request,
+                        existingConnection,
+                        request.getPlanDetails()
+                );
+
+                response.put("success", true);
+                response.put("message", "Payment verified and plan upgraded successfully");
+                response.put("invoiceId", newInvoiceId);
+                response.put("connectionId", existingConnectionId);
+            } else {
+                response.put("success", false);
+                response.put("message", "Payment verification failed: invalid signature");
+            }
+        } catch (Exception e) {
+            response.put("success", false);
+            response.put("message", "Payment verification error: " + e.getMessage());
+            e.printStackTrace();
+        }
+        return response;
+    }
+
+    private void updateNetworkConnectionForUpgrade(
+            NetworkConnection existingConnection,
+            String newInvoiceId,
+            Map<String, Object> planDetails
+    ) {
+        // Update only the fields that change during upgrade
+        existingConnection.setInvoiceId(newInvoiceId);
+        existingConnection.setConnectionDate(new Date());
+        existingConnection.setStatus("Plan Upgraded");
+        existingConnection.setPlanName(planDetails.get("title").toString());
+        existingConnection.setPlanPrice(planDetails.get("price").toString());
+        existingConnection.setPlanFeatures(
+                ((List<String>) planDetails.get("description")).toArray(new String[0])
+        );
+
+        networkConnectionRepository.save(existingConnection);
+    }
+
+    private void saveUpgradeBillingDetails(
+            String newInvoiceId,
+            PaymentVerificationRequest request,
+            NetworkConnection existingConnection,
+            Map<String, Object> planDetails
+    ) {
+        BillingDetail billingDetail = new BillingDetail();
+        billingDetail.setInvoiceId(newInvoiceId);
+        billingDetail.setRazorpayPaymentId(request.getRazorpay_payment_id());
+        billingDetail.setRazorpayOrderId(request.getRazorpay_order_id());
+        billingDetail.setRazorpaySignature(request.getRazorpay_signature());
+        billingDetail.setStatus("paid");
+        billingDetail.setAmount(Double.parseDouble(
+                planDetails.get("price").toString().replaceAll("[^\\d.]", "")));
+        billingDetail.setCurrency("INR");
+        billingDetail.setPaymentDate(new Date());
+        billingDetail.setDueDate(calculateDueDate());
+        billingDetail.setCustomerName(existingConnection.getCustomerName());
+        billingDetail.setCustomerEmail(existingConnection.getEmail());
+        billingDetail.setPlanName(planDetails.get("title").toString());
+
+        // Format billing address from existing connection
+        String billingAddress = String.format("%s, %s, %s, %s, %s - %s",
+                existingConnection.getHouseNo(),
+                existingConnection.getAddress(),
+                existingConnection.getCity(),
+                existingConnection.getState(),
+                existingConnection.getCountry(),
+                existingConnection.getZip()
+        );
+        billingDetail.setBillingAddress(billingAddress);
+
+        // Mark as upgrade payment
+        billingDetail.setPaymentType("upgrade");
+
+        billingDetailRepository.save(billingDetail);
     }
 }

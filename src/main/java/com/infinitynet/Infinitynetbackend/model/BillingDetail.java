@@ -24,4 +24,5 @@ public class BillingDetail {
     private String customerEmail;
     private String planName;
     private String billingAddress;
+    private String paymentType;
 }

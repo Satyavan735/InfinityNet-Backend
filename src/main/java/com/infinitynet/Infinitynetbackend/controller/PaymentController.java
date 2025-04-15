@@ -44,4 +44,14 @@ public class PaymentController {
         }
         return ResponseEntity.ok(details);
     }
+
+    //##### upgrade Plan
+    @PostMapping("/create-upgrade-order/{existingConnectionId}")
+    public ResponseEntity<Map<String,Object>> createUpgradeOrder(@RequestBody CreateOrderRequest request,@PathVariable String existingConnectionId) throws RazorpayException {
+        return ResponseEntity.ok(paymentService.createUpgradeOrder(request,existingConnectionId));
+    }
+    @PostMapping("/verify-upgrade-payment")
+    public ResponseEntity<Map<String,Object>> verifyUpgradePayment(@RequestBody PaymentVerificationRequest request){
+        return ResponseEntity.ok(paymentService.verifyUpgradePayment(request));
+    }
 }

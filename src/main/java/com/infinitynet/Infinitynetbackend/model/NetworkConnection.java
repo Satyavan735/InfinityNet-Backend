@@ -13,6 +13,7 @@ public class NetworkConnection {
     private String id;
     private String invoiceId;
     private String connectionId;
+    private String userId;
     private Date connectionDate;
     private String status;// "active", "inactive", "pending"
 
