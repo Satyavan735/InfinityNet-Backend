@@ -16,21 +16,28 @@ public class BillingDetailsController {
     @Autowired
     private BillingDetailRepository billingDetailRepository;
 
-    //Get all packages
+    //Get all Invoice
     @GetMapping
-    public ResponseEntity<List<BillingDetail>> getAllPackages(){
+    public ResponseEntity<List<BillingDetail>> getAllBillingDetails(){
         return ResponseEntity.ok(billingDetailRepository.findAll());
     }
-    //Get package by ID
+    //Get invoice by ID
     @GetMapping("/{id}")
-    public ResponseEntity<BillingDetail> getPackageById(@PathVariable String id){
+    public ResponseEntity<BillingDetail> getInvoiceById(@PathVariable String id){
         return billingDetailRepository.findByInvoiceId(id)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
-    //Delete package
+    //Get invoice by user_ID
+    @GetMapping("/user/{user_id}")
+    public ResponseEntity<List<BillingDetail>> getInvoiceByUserId(@PathVariable String user_id){
+        return billingDetailRepository.findByUserId(user_id)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
+    //Delete invoice
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deletePackage(@PathVariable String id){
+    public ResponseEntity<Void> deleteInvoice(@PathVariable String id){
         billingDetailRepository.deleteByInvoiceId(id);
         return ResponseEntity.noContent().build();
     }

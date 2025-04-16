@@ -4,7 +4,9 @@ import com.infinitynet.Infinitynetbackend.dto.CreateOrderRequest;
 import com.infinitynet.Infinitynetbackend.dto.PaymentVerificationRequest;
 import com.infinitynet.Infinitynetbackend.model.BillingDetail;
 import com.infinitynet.Infinitynetbackend.model.NetworkConnection;
+import com.infinitynet.Infinitynetbackend.model.Recharge;
 import com.infinitynet.Infinitynetbackend.repository.BillingDetailRepository;
+import com.infinitynet.Infinitynetbackend.repository.InternetRechargeRepository;
 import com.infinitynet.Infinitynetbackend.repository.NetworkConnectionRepository;
 import com.infinitynet.Infinitynetbackend.util.RazorpaySignatureValidator;
 import com.razorpay.Order;
@@ -30,14 +32,15 @@ public class PaymentService {
     private final RazorpayClient razorpayClient;
     private final BillingDetailRepository billingDetailRepository;
     private final NetworkConnectionRepository networkConnectionRepository;
-
-    public PaymentService(@Value("${razorpay.key.id}") String razorpayKeyId, @Value("${razorpay.key.secret}") String razorpayKeySecret,BillingDetailRepository billingDetailRepository,NetworkConnectionRepository networkConnectionRepository) throws RazorpayException {
+    private  final InternetRechargeRepository internetRechargeRepository;
+    public PaymentService(@Value("${razorpay.key.id}") String razorpayKeyId, @Value("${razorpay.key.secret}") String razorpayKeySecret,BillingDetailRepository billingDetailRepository,NetworkConnectionRepository networkConnectionRepository,InternetRechargeRepository internetRechargeRepository) throws RazorpayException {
 
         this.razorpayKeyId = razorpayKeyId;
         this.razorpayKeySecret = razorpayKeySecret;
         this.razorpayClient = new RazorpayClient(razorpayKeyId, razorpayKeySecret);
         this.billingDetailRepository=billingDetailRepository;
         this.networkConnectionRepository=networkConnectionRepository;
+        this.internetRechargeRepository=internetRechargeRepository;
         System.out.println("Secret Key"+razorpayKeySecret);
         System.out.println("Secret Id"+razorpayKeyId);
 
@@ -88,7 +91,9 @@ public class PaymentService {
                 //1. Save Network Connection
                 saveNetworkConnection(invoiceId,connectionId,personalDetails,addressDetails,planDetails,user_id);
                 //2. Save Billing Details
-                saveBillingDetails(invoiceId,request,personalDetails,planDetails,addressDetails);
+                saveBillingDetails(invoiceId,connectionId,user_id,request,personalDetails,planDetails,addressDetails);
+
+
                 response.put("success",true);
                 response.put("message","Payment verified and data stored successfully");
                 response.put("invoiceId",invoiceId);
@@ -117,7 +122,8 @@ public class PaymentService {
         connection.setConnectionId(connectionId);
         connection.setConnectionDate(new Date());
         connection.setStatus("Pending");
-
+        connection.setPaymentDate(new Date());
+        connection.setDueDate(calculateDueDate());
         //Personal Details
         connection.setCustomerName(personalDetails.get("name").toString());
         connection.setEmail(personalDetails.get("email").toString());
@@ -138,16 +144,19 @@ public class PaymentService {
         //Plan Details
         connection.setPlanName(planDetails.get("title").toString());
         connection.setPlanPrice(planDetails.get("price").toString());
+        connection.setSecuritydeposit(planDetails.get("securityDeposit").toString());
         connection.setPlanFeatures(((List<String>) planDetails.get("description")).toArray(new String[0]));
         networkConnectionRepository.save(connection);
     }
 
-    private void saveBillingDetails(String invoiceId, PaymentVerificationRequest request,
+    private void saveBillingDetails(String invoiceId, String connectionId,String user_id, PaymentVerificationRequest request,
                                        Map<String, Object> personalDetails,
                                        Map<String, Object> planDetails,
                                        Map<String, Object> addressDetails) {
         BillingDetail billingDetail=new BillingDetail();
         billingDetail.setInvoiceId(invoiceId);
+        billingDetail.setConnectionId(connectionId);
+        billingDetail.setUserId(user_id);
         billingDetail.setRazorpayPaymentId(request.getRazorpay_payment_id());
         billingDetail.setRazorpayOrderId(request.getRazorpay_order_id());
         billingDetail.setRazorpaySignature(request.getRazorpay_signature());
@@ -159,7 +168,7 @@ public class PaymentService {
         billingDetail.setCustomerName(personalDetails.get("name").toString());
         billingDetail.setCustomerEmail(personalDetails.get("email").toString());
         billingDetail.setPlanName(planDetails.get("title").toString());
-
+        billingDetail.setSecurityDeposit(planDetails.get("securityDeposit").toString());
         //Format  billing address
         String billingAddress=String.format("%s, %s, %s, %s, %s - %s",
                 addressDetails.get("house_no"),
@@ -172,10 +181,27 @@ public class PaymentService {
         billingDetail.setBillingAddress(billingAddress);
         billingDetail.setPaymentType("purchased");
         billingDetailRepository.save(billingDetail);
+        Recharge recharge=new Recharge();
+
+        recharge.setInvoiceId(invoiceId);
+        recharge.setConnectionId(connectionId);
+        recharge.setUserId(user_id);
+        recharge.setRazorpayPaymentId(request.getRazorpay_payment_id());
+        recharge.setRazorpayOrderId(request.getRazorpay_order_id());
+        recharge.setRazorpaySignature(request.getRazorpay_signature());
+        recharge.setStatus("paid");
+        recharge.setAmount(Double.parseDouble(planDetails.get("price").toString().replaceAll("[^\\d.]", "")));
+        recharge.setCurrency("INR");
+        recharge.setPaymentDate(new Date());
+        recharge.setDueDate(calculateDueDate());
+        recharge.setCustomerName(personalDetails.get("name").toString());
+        recharge.setPlanName(planDetails.get("title").toString());
+
+        internetRechargeRepository.save(recharge);
 
     }
 
-    private Date calculateDueDate() {
+    public Date calculateDueDate() {
         Calendar calendar = Calendar.getInstance();
         calendar.add(Calendar.MONTH, 1); // Due after 1 month
         return calendar.getTime();
@@ -289,9 +315,12 @@ public class PaymentService {
         // Update only the fields that change during upgrade
         existingConnection.setInvoiceId(newInvoiceId);
         existingConnection.setConnectionDate(new Date());
+        existingConnection.setPaymentDate(new Date());
+        existingConnection.setDueDate(calculateDueDate());
         existingConnection.setStatus("Plan Upgraded");
         existingConnection.setPlanName(planDetails.get("title").toString());
         existingConnection.setPlanPrice(planDetails.get("price").toString());
+        existingConnection.setSecuritydeposit(planDetails.get("securityDeposit").toString());
         existingConnection.setPlanFeatures(
                 ((List<String>) planDetails.get("description")).toArray(new String[0])
         );
@@ -307,6 +336,8 @@ public class PaymentService {
     ) {
         BillingDetail billingDetail = new BillingDetail();
         billingDetail.setInvoiceId(newInvoiceId);
+        billingDetail.setConnectionId(existingConnection.getConnectionId());
+        billingDetail.setUserId(existingConnection.getUserId());
         billingDetail.setRazorpayPaymentId(request.getRazorpay_payment_id());
         billingDetail.setRazorpayOrderId(request.getRazorpay_order_id());
         billingDetail.setRazorpaySignature(request.getRazorpay_signature());
@@ -319,7 +350,7 @@ public class PaymentService {
         billingDetail.setCustomerName(existingConnection.getCustomerName());
         billingDetail.setCustomerEmail(existingConnection.getEmail());
         billingDetail.setPlanName(planDetails.get("title").toString());
-
+        billingDetail.setSecurityDeposit(planDetails.get("securityDeposit").toString());
         // Format billing address from existing connection
         String billingAddress = String.format("%s, %s, %s, %s, %s - %s",
                 existingConnection.getHouseNo(),
@@ -335,5 +366,22 @@ public class PaymentService {
         billingDetail.setPaymentType("upgrade");
 
         billingDetailRepository.save(billingDetail);
+
+        Recharge recharge=new Recharge();
+        recharge.setInvoiceId(newInvoiceId);
+        recharge.setConnectionId(existingConnection.getConnectionId());
+        recharge.setUserId(existingConnection.getUserId());
+        recharge.setRazorpayPaymentId(request.getRazorpay_payment_id());
+        recharge.setRazorpayOrderId(request.getRazorpay_order_id());
+        recharge.setRazorpaySignature(request.getRazorpay_signature());
+        recharge.setStatus("paid");
+        recharge.setAmount(Double.parseDouble(
+                planDetails.get("price").toString().replaceAll("[^\\d.]", "")));
+        recharge.setCurrency("INR");
+        recharge.setPaymentDate(new Date());
+        recharge.setDueDate(calculateDueDate());
+        recharge.setCustomerName(existingConnection.getCustomerName());
+        recharge.setPlanName(planDetails.get("title").toString());
+        internetRechargeRepository.save(recharge);
     }
 }

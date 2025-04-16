@@ -12,6 +12,8 @@ public class BillingDetail {
     @Id
     private String id;
     private String invoiceId;
+    private String connectionId;
+    private String userId;
     private String razorpayPaymentId;
     private String razorpayOrderId;
     private String razorpaySignature;
@@ -25,4 +27,5 @@ public class BillingDetail {
     private String planName;
     private String billingAddress;
     private String paymentType;
+    private String securityDeposit;
 }

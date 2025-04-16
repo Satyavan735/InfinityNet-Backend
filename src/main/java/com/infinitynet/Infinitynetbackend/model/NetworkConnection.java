@@ -16,7 +16,8 @@ public class NetworkConnection {
     private String userId;
     private Date connectionDate;
     private String status;// "active", "inactive", "pending"
-
+    private Date paymentDate;
+    private Date dueDate;
     //Personal Details
     private String customerName;
     private String email;
@@ -39,6 +40,7 @@ public class NetworkConnection {
     //Plan details
     private String planName;
     private String planPrice;
+    private String securitydeposit;
     private String[] planFeatures;
 
 }
