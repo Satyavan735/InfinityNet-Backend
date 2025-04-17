@@ -42,5 +42,6 @@ public class NetworkConnection {
     private String planPrice;
     private String securitydeposit;
     private String[] planFeatures;
-
+    //server details
+    private String alias;
 }

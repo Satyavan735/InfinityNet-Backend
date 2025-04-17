@@ -45,6 +45,7 @@ public class NetworkConnectionController {
         return networkConnectionRepository.findByConnectionId(connection_id)
                 .map(existing->{
                     existing.setStatus(request.getStatus());
+                    existing.setAlias(request.getAlias());
                     return ResponseEntity.ok(networkConnectionRepository.save(existing));
                 }).orElse(ResponseEntity.notFound().build());
     }

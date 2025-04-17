@@ -25,6 +25,14 @@ public class RechargeController {
     public ResponseEntity<Map<String,Object>> verifyPayment(@RequestBody PaymentVerificationRequest request){
         return ResponseEntity.ok(rechargeService.verifyPayment(request));
     }
+    //Get all Recharge
+    //Get invoice by user_ID
+    @GetMapping("/user/{user_id}")
+    public ResponseEntity<List<Recharge>> getInvoiceByUserId(@PathVariable String user_id){
+        return internetRechargeRepository.findByUserId(user_id)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
 
     //Get all Recharge
     @GetMapping

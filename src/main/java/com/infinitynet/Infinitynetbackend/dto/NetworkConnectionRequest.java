@@ -9,4 +9,5 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class NetworkConnectionRequest {
     private String status;
+    private String alias;
 }

@@ -90,6 +90,14 @@ public class CustomerProfileController {
 
             // Save customer profile in database
             customerProfileRepository.save(customer);
+        // Also update the User collection's name and email
+        Optional<User> optionalUser = userRepository.findById(customer.getId());
+        if (optionalUser.isPresent()) {
+            User user = optionalUser.get();
+            user.setName(customer.getName());
+            user.setEmail(customer.getEmail());
+            userRepository.save(user);
+        }
 
             return ResponseEntity.ok("Profile updated successfully!");
 
