@@ -27,6 +27,7 @@ public class StaffMemberBillingsController {
 
                 .staffname(request.getStaffname())
                 .invoiceId(invoiceId)
+                .amount(request.getAmount())
                 .date(request.getDate())
                 .paymentStatus(request.getPaymentStatus())
                 .build();
